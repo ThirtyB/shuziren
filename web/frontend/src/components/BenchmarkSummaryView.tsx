@@ -30,7 +30,7 @@ export function BenchmarkSummaryView({ summary }: { summary: TestRunSummary }) {
       </div>
 
       <div className="benchmark-chart-block">
-        <h4>各阶段平均用时（带最小 / 最大区间）</h4>
+        <h4>各阶段平均用时</h4>
         {stageEntries.length === 0 ? (
           <div className="empty-state">本组压测没有记录到阶段耗时。</div>
         ) : (

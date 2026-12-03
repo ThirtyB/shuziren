@@ -37,7 +37,21 @@ from .data_loader import DataLoader
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_EVENTS_PATH = PROJECT_ROOT / "eval" / "hot_event_opinion_variants_200.json"
+
+
+def _default_events_path() -> Path:
+    """系统事件库默认路径：优先用基于真实新闻扩充的 500 版，回退到旧文件。"""
+    for candidate in (
+        PROJECT_ROOT / "eval" / "hot_event_opinion_variants_500.json",
+        PROJECT_ROOT / "eval" / "hot_event_opinion_variants_200.json",
+        PROJECT_ROOT / "eval" / "hot_event_opinion_variants.json",
+    ):
+        if candidate.exists():
+            return candidate
+    return PROJECT_ROOT / "eval" / "hot_event_opinion_variants_500.json"
+
+
+DEFAULT_EVENTS_PATH = _default_events_path()
 WEB_RUNS_ROOT = PROJECT_ROOT / "outputs" / "web_runs"
 
 # 数字人原始画像缓存：按 user_id 取回底层画像库（数据库）中的原始记录，避免每次

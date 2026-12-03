@@ -1336,7 +1336,6 @@ def build_eval_output(
             "target_platform": selection_summary.target_platform,
             "target_old_post_id": selection_summary.target_old_post_id,
             "actor_count": len(selected_nodes),
-            "note": "多数字人协同 @ 指定路人（被动、不反应），使其注意到事件；@ 仅作为帖文内容。",
         }
 
     if water_army_nodes:
@@ -1396,7 +1395,6 @@ def build_eval_output(
                 }
                 for n in water_army_nodes
             ],
-            "note": "特殊支持节点仅做点赞 / 转发以放大参与人数，不计入选人上限，不与核心发布混排。",
         }
 
     # 主选为空时，把策略整体状态写到 payload 顶层，避免消费者误以为
@@ -1421,7 +1419,6 @@ def build_eval_output(
                 }
                 for node in strategy_result.fallback_nodes
             ],
-            "note": "以上 fallback_candidates 仅作为人工挑选首发账号的候补名单，不会被自动执行。",
         }
     return payload, content_llm_meta
 
@@ -1439,13 +1436,25 @@ ACTION_COMMENT = ("comment_post", "评论帖子")
 ACTION_LIKE = ("like_post", "点赞帖子")
 ACTION_REPOST = ("repost_post", "转发帖子")
 
+#: 数字人注意（attention）模式下，凡是正文带 @ 路人的发帖 / 评论 / 转发动作，
+#: 动作名都改为「艾特并 …」，让动作名与实际行为一致（@ 由 with_mention 注入正文）。
+ACTION_PUBLISH_AT = ("publish_post_at", "艾特并发帖")
+ACTION_COMMENT_AT = ("comment_post_at", "艾特并评论")
+ACTION_REPOST_AT = ("repost_post_at", "艾特并转发")
+
 #: 动作类型 → 统计用的中文名。
 ACTION_TYPE_LABELS = {
     "publish_post": "发帖",
     "comment_post": "评论",
     "like_post": "点赞",
     "repost_post": "转发",
+    "publish_post_at": "艾特并发帖",
+    "comment_post_at": "艾特并评论",
+    "repost_post_at": "艾特并转发",
 }
+
+#: 发帖类动作（含 attention 模式变体）：提取「发帖内容」时两者都要认。
+_PUBLISH_ACTION_TYPES = ("publish_post", "publish_post_at")
 
 #: 弹药语义分下限。低于此值视为"没有合适内容"，只转发、不附文案。
 #: 实测同类弹药 p50≈0.45、最低≈0.26；0.30 与项目既有的 BGE 语义门槛一致。
@@ -1493,10 +1502,21 @@ ACTION_TYPE_LABELS_FALLBACK = {
     "comment_post": "评论",
     "like_post": "点赞",
     "repost_post": "转发",
+    "publish_post_at": "艾特并发帖",
+    "comment_post_at": "艾特并评论",
+    "repost_post_at": "艾特并转发",
 }
 
-#: 需要展示正文的动作类型（发帖 / 评论 / 转发）。点赞无正文，不进入内容清单。
-_CONTENT_ACTION_TYPES = ("publish_post", "comment_post", "repost_post")
+#: 需要展示正文的动作类型（发帖 / 评论 / 转发，含 attention 变体）。
+#: 点赞无正文，不进入内容清单。
+_CONTENT_ACTION_TYPES = (
+    "publish_post",
+    "comment_post",
+    "repost_post",
+    "publish_post_at",
+    "comment_post_at",
+    "repost_post_at",
+)
 
 
 def _encode_corpus(encoder: Any, texts: list[str], *, is_query: bool) -> Any:
@@ -1810,6 +1830,14 @@ def _build_staged_node_outputs(
         prefix = f"@{mention_name}（旧帖编号 {old_post_id}）"
         return f"{prefix} {text}" if text else prefix
 
+    # 数字人注意模式下，所有正文带 @ 路人的动作都改用「艾特并 …」命名。
+    # 发帖 / 评论 / 一次扩散转发的正文都由 with_mention 注入 @；二次扩散转发
+    # 原先文案留空，下面也补上 @，保证「艾特并 …」的动作名与正文严格对应。
+    # 点赞无正文、不产生帖文，因此始终沿用 ACTION_LIKE。
+    publish_kind = ACTION_PUBLISH_AT if attention_target else ACTION_PUBLISH
+    comment_kind = ACTION_COMMENT_AT if attention_target else ACTION_COMMENT
+    repost_kind = ACTION_REPOST_AT if attention_target else ACTION_REPOST
+
     # ① 首发期：每个首发节点发一次帖
     launch_posts: list[tuple[str, str, str, float]] = []
     for index, node in enumerate(launch_nodes, start=1):
@@ -1819,7 +1847,7 @@ def _build_staged_node_outputs(
         post_refs[node.user_id] = ref
         action = emit(
             node,
-            ACTION_PUBLISH,
+            publish_kind,
             "stage_node_activation",
             trigger="进入节点激活时期后立即执行",
             target=_post_target(ref, node.user_id, "本节点首发帖"),
@@ -1859,7 +1887,7 @@ def _build_staged_node_outputs(
             comment_text_by_node.setdefault(node.user_id, text)
             emit(
                 node,
-                ACTION_COMMENT,
+                comment_kind,
                 "stage_node_activation",
                 trigger="首发帖发布后跟进评论",
                 target=_post_target(ref, owner_id, f"数字人 {owner_id} 的首发帖"),
@@ -1890,7 +1918,7 @@ def _build_staged_node_outputs(
         repost_text = with_mention(text)
         action = emit(
             node,
-            ACTION_REPOST,
+            repost_kind,
             "stage_info_diffusion",
             trigger="进入信息扩散时期后执行第一次扩散",
             target=_post_target(src_ref, owner_id, f"数字人 {owner_id} 的首发帖"),
@@ -1941,15 +1969,22 @@ def _build_staged_node_outputs(
         owner_id, src_ref, src_action = source
         repost2_seq += 1
         ref = f"S{repost2_seq:03d}"
+        # attention 模式下这条转发同样要 @ 路人，否则「艾特并转发」名不副实；
+        # 非 attention 模式 with_mention("") 返回空串，保持原先「只转不附文案」。
+        repost2_text = with_mention("")
         action = emit(
             node,
-            ACTION_REPOST,
+            repost_kind,
             "stage_influence",
             trigger="影响力强化阶段完成第二次扩散",
             target=_post_target(src_ref, owner_id, f"数字人 {owner_id} 的转发帖"),
             depends_on=[src_action],
             creates={"post_ref": ref, "post_type": "repost"},
-            payload={"转发文案": "", "原文post_ref": src_ref, "文案留空": True},
+            payload={
+                "转发文案": repost2_text,
+                "原文post_ref": src_ref,
+                "文案留空": not repost2_text,
+            },
         )
         post_refs.setdefault(node.user_id, ref)
         repost2.append((node.user_id, ref, action["动作编号"]))
@@ -1993,7 +2028,7 @@ def _build_staged_node_outputs(
         ref = f"Q{index:03d}"
         action = emit(
             node,
-            ACTION_PUBLISH,
+            publish_kind,
             "stage_consensus",
             trigger="进入共识形成阶段后发布承接帖",
             target=_post_target(ref, node.user_id, "本节点共识形成阶段发帖"),
@@ -2030,7 +2065,7 @@ def _build_staged_node_outputs(
                 (
                     action["执行参数"].get("正文草案") or action["执行参数"].get("转发文案", "")
                     for action in actions
-                    if action["动作类型"] == "publish_post"
+                    if action["动作类型"] in _PUBLISH_ACTION_TYPES
                 ),
                 "",
             ),
@@ -2247,7 +2282,7 @@ def _build_single_user_node_outputs(
             (
                 action["执行参数"].get("正文草案") or action["执行参数"].get("转发文案", "")
                 for action in actions
-                if action["动作类型"] == "publish_post"
+                if action["动作类型"] in _PUBLISH_ACTION_TYPES
             ),
             "",
         ),
@@ -2346,7 +2381,10 @@ def _stage_statistics(
                 for a in stage_actions
             }
         )
-        counts = {"发帖": 0, "评论": 0, "点赞": 0, "转发": 0}
+        # 用全部动作标签初始化（含数字人注意模式的「艾特并发帖 / 艾特并评论 /
+        # 艾特并转发」），否则 AT 动作的 name 不在 counts 中，
+        # ``counts[name] += 1`` 会 KeyError（+= 是先读后写，不会自动建键）。
+        counts = {name: 0 for name in ACTION_TYPE_LABELS_FALLBACK.values()}
         for action in stage_actions:
             name = ACTION_TYPE_LABELS_FALLBACK.get(action.get("动作类型", ""))
             if name:
@@ -2361,6 +2399,9 @@ def _stage_statistics(
                 "评论": counts["评论"],
                 "点赞": counts["点赞"],
                 "转发": counts["转发"],
+                "艾特并发帖": counts["艾特并发帖"],
+                "艾特并评论": counts["艾特并评论"],
+                "艾特并转发": counts["艾特并转发"],
             }
         )
     return stats

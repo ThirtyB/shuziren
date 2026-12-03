@@ -87,3 +87,6 @@ data/models/
 # 它们是一次性排查用的，用完即删；加在这里是为了不让它们污染 git status。
 /_*_out/
 /_*_after/
+
+
+docx/

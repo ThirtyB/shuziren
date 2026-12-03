@@ -116,7 +116,7 @@ export function SingleTargetScenario(props: SingleTargetScenarioProps) {
 
       {singleTargetMode === "attention" && (
         <label className="wide">
-          被点名路人旧帖编号（仅用于 @ 点名）
+          被点名路人旧帖编号
           <input
             value={oldPostId}
             onChange={(event) => setOldPostId(event.target.value)}

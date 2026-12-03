@@ -455,7 +455,7 @@ function FiveDimension({ payload }: { payload: Record<string, unknown> }) {
       </section>
 
       <section className="result-section">
-        <h3>动作清单（按阶段分组）</h3>
+        <h3>动作清单</h3>
         {supportActions.length > 0 && (
           <div className="fuse-switch">
             <span className="fuse-switch-label">显示模式</span>
@@ -580,7 +580,8 @@ function RoleView({
 }
 
 /**
- * 各阶段统计：每个时期一行，展示窗口、参与数字人、动作数以及发帖/评论/点赞/转发分布。
+ * 各阶段统计：每个时期一行，展示窗口、参与数字人、动作数以及发帖/评论/点赞/转发分布；
+ * 数字人注意模式下还会额外展示「艾特并发帖 / 艾特并评论 / 艾特并转发」。
  *
  * 数据来自 ``五维调度策略.时间.阶段统计``，后端已按四个时期顺序排好，前端直接渲染。
  */
@@ -608,6 +609,15 @@ function StageStatView({
             <span className="stat-评论">评论 {String(stat["评论"] ?? 0)}</span>
             <span className="stat-点赞">点赞 {String(stat["点赞"] ?? 0)}</span>
             <span className="stat-转发">转发 {String(stat["转发"] ?? 0)}</span>
+            {Number(stat["艾特并发帖"] ?? 0) > 0 && (
+              <span className="stat-艾特并发帖">艾特并发帖 {String(stat["艾特并发帖"] ?? 0)}</span>
+            )}
+            {Number(stat["艾特并评论"] ?? 0) > 0 && (
+              <span className="stat-艾特并评论">艾特并评论 {String(stat["艾特并评论"] ?? 0)}</span>
+            )}
+            {Number(stat["艾特并转发"] ?? 0) > 0 && (
+              <span className="stat-艾特并转发">艾特并转发 {String(stat["艾特并转发"] ?? 0)}</span>
+            )}
           </div>
         </div>
       ))}

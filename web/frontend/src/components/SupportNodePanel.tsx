@@ -23,7 +23,6 @@ interface SupportNodeBlock {
   core_actor_count?: number;
   selection?: SupportNodeInfo[];
   nodes?: SupportNodeInfo[];
-  note?: string;
 }
 
 /**
@@ -73,7 +72,7 @@ export default function SupportNodePanel({ payload }: { payload: Record<string, 
         )}
       </div>
 
-      <h4>选人信息（独立于核心发布，编号以 W 开头）</h4>
+      <h4>选人信息</h4>
       <table className="kv-table">
         <thead>
           <tr>
@@ -137,8 +136,6 @@ export default function SupportNodePanel({ payload }: { payload: Record<string, 
           </div>
         );
       })}
-
-      {block.note && <p className="muted">{block.note}</p>}
     </section>
   );
 }

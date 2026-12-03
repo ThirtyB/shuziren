@@ -294,6 +294,9 @@ def _content_llm_status_from_payload(payload: dict) -> dict:
 
 
 def default_eval_input_path() -> Path:
+    expanded_input = PROJECT_ROOT / "eval" / "hot_event_opinion_variants_500.json"
+    if expanded_input.exists():
+        return expanded_input
     expanded_input = PROJECT_ROOT / "eval" / "hot_event_opinion_variants_200.json"
     if expanded_input.exists():
         return expanded_input
